@@ -16,7 +16,7 @@ umask 022
 # Constants
 # -----------------------------------------------------------------------------
 readonly APP_NAME="PasarGuard WARP Manager"
-readonly SCRIPT_VERSION="1.0.29"
+readonly SCRIPT_VERSION="1.0.30"
 readonly REPO_OWNER="XiliService"
 readonly REPO_NAME="Warp-Pasarguard"
 readonly REPO_BRANCH_DEFAULT="arena/01417195-warp-pasarguard"
@@ -3073,13 +3073,14 @@ cmd_warp_link() {
        --arg pass "$pass" --arg tag "$WARP_LINK_TAG" '
      .config
      | .outbounds = ([ (.outbounds // [])[]
-         | select(((.tag // "") != "warp") and ((.tag // "") != $tag)) ])
+         | select((((.tag // "") | test("^warp(-|$)")) | not) and ((.tag // "") != $tag)) ])
      | .inbounds  = ([ (.inbounds  // [])[]
-         | select((.tag // "") != $tag) ])
+         | select((((.tag // "") | test("^WARP-LINK")) | not) and ((.tag // "") != $tag)) ])
      | .routing = (.routing // {})
      | .routing.rules = ([ (.routing.rules // [])[]
-         | select( ((.outboundTag // "") != "warp")
-                   and (([(.inboundTag // [])[]] | index($tag)) == null) ) ])
+         | select( (((.outboundTag // "") | test("^warp(-|$)")) | not)
+                   and (([(.inboundTag // [])[]] | index($tag)) == null)
+                   and (([(.inboundTag // [])[]] | any(test("^WARP-LINK"))) | not) ) ])
      | (.outbounds) as $o
      | ([ range(0; ($o|length)) as $i
           | select( (($o[$i] | (.tag // "") | ascii_downcase | test("block|blackhole")))
