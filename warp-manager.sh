@@ -16,7 +16,7 @@ umask 022
 # Constants
 # -----------------------------------------------------------------------------
 readonly APP_NAME="PasarGuard WARP Manager"
-readonly SCRIPT_VERSION="1.0.20"
+readonly SCRIPT_VERSION="1.0.21"
 readonly REPO_OWNER="XiliService"
 readonly REPO_NAME="Warp-Pasarguard"
 readonly REPO_BRANCH_DEFAULT="arena/01417195-warp-pasarguard"
@@ -3016,7 +3016,7 @@ cmd_warp_link() {
   port="$(state_get WARP_LINK_PORT "")"
   user="$(state_get WARP_LINK_USER "")"
   pass="$(state_get WARP_LINK_PASS "")"
-  if [[ -z "$port" || -z "$user" || -z "$pass" ]]; then
+  if [[ "${WARP_FORCE_NEW_CREDS:-0}" == "1" || -z "$port" || -z "$user" || -z "$pass" ]]; then
     port="$(( 20000 + RANDOM % 20000 ))"
     user="warp$(printf '%04x' "$RANDOM")"
     pass="$(head -c 18 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 20)"
@@ -3056,13 +3056,15 @@ cmd_warp_link() {
          settings: { auth: "password", accounts: [{ user: $user, pass: $pass }],
                      udp: true, ip: "0.0.0.0" }
        }])
+     | (.outbounds) as $o
+     | (([ $o[] | .tag // empty | select(test("^warp(-|$)")) ][0]) // "warp") as $warp_target
      | (.routing.rules) as $r
      | ([ range(0; ($r|length)) as $i
           | select((($r[$i] | (.outboundTag // "") | ascii_downcase
                      | test("block|blackhole")) | not)) | $i ]
         | min // ($r|length)) as $rcut
      | .routing.rules = ($r[0:$rcut]
-         + [{ type: "field", inboundTag: [$tag], outboundTag: "warp" }]
+         + [{ type: "field", inboundTag: [$tag], outboundTag: $warp_target }]
          + $r[$rcut:])
    ' "$snapshot" >"$merged"; then
     rm -f -- "$merged"; die "Could not build the WARP link config."
@@ -3241,11 +3243,13 @@ cmd_warp_inbound() {
                                   users: [{ user: $link.user, pass: $link.pass }] }] }
         }] + $o[$cut:])
      | .inbounds = (.inbounds + [$clone])
+     | (.inbounds // []) as $inbs
+     | ([ $inbs[] | .tag // empty | select(test("CF - Warp$")) ] | if length > 0 then . else [$tag] end) as $warp_inbounds
      | (.routing.rules) as $r
      | ([ range(0; ($r|length)) as $i | select((($r[$i] | is_block) | not)) | $i ]
         | min // ($r|length)) as $rcut
      | .routing.rules = ($r[0:$rcut]
-         + [{ type: "field", inboundTag: [$tag], outboundTag: $link.tag }]
+         + [{ type: "field", inboundTag: $warp_inbounds, outboundTag: $link.tag }]
          + $r[$rcut:])
    ' "$base" >"$merged"; then
     rm -f -- "$merged"; die "Could not build the dedicated WARP inbound config."
@@ -3680,7 +3684,7 @@ TXT
   fi
 
   rm -f -- "$WGCF_BIN"
-  state_set_many "INSTALLED=0" "REMOVED_AT=$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "PROFILES=" "WARP_LINK_HOST=" "WARP_LINK_PORT=" "WARP_LINK_USER=" "WARP_LINK_PASS=" "WARP_LINK_CORE=" "WARP_IN_TAG=" "WARP_IN_PORT="
+  state_set_many "INSTALLED=0" "REMOVED_AT=$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "PROFILES=" "WARP_LINK_HOST=" "WARP_LINK_PORT=" "WARP_LINK_USER=" "WARP_LINK_PASS=" "WARP_LINK_CORE=" "WARP_IN_TAG=" "WARP_IN_PORT=" "WARP_LINK_USER=" "WARP_LINK_PASS=" "WARP_LINK_PORT="
   ok "WARP removed."
 
   if [[ "$UNINSTALL_MANAGER" != "1" && "$ASSUME_YES" == "1" ]]; then
@@ -4175,7 +4179,7 @@ parse_args() {
       --no-apply-panel) APPLY_PANEL="no"; shift ;;
       --yes|-y) ASSUME_YES=1; shift ;;
       --dry-run) DRY_RUN=1; shift ;;
-      --force) FORCE=1; shift ;;
+      --force) FORCE=1; WARP_FORCE_NEW_CREDS=1; shift ;;
       --insecure) INSECURE=1; shift ;;
       --allow-local-panel) ALLOW_LOCAL_PANEL=1; shift ;;
       --branch) REPO_BRANCH="$2"; shift 2 ;;
