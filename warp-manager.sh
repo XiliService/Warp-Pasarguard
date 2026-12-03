@@ -16,7 +16,7 @@ umask 022
 # Constants
 # -----------------------------------------------------------------------------
 readonly APP_NAME="PasarGuard WARP Manager"
-readonly SCRIPT_VERSION="1.0.19"
+readonly SCRIPT_VERSION="1.0.20"
 readonly REPO_OWNER="XiliService"
 readonly REPO_NAME="Warp-Pasarguard"
 readonly REPO_BRANCH_DEFAULT="arena/01417195-warp-pasarguard"
@@ -1203,8 +1203,12 @@ restore_compose() {
   backup="$(state_get COMPOSE_BACKUP "")"
   [[ -n "$f" && -n "$backup" && -f "$backup" ]] || return 0
   if confirm "Restore the original docker-compose.yml from backup?"; then
-    cp -a -- "$backup" "$f"
-    ok "Restored ${f}."
+    if [[ -d "$(dirname "$f")" ]]; then
+      cp -a -- "$backup" "$f" 2>/dev/null || warn "Could not restore ${f}; target directory may not exist."
+      ok "Restored ${f}."
+    else
+      warn "Target directory for ${f} does not exist; skipping compose file restore."
+    fi
     state_set COMPOSE_FILE ""
     state_set COMPOSE_BACKUP ""
   fi
@@ -3676,7 +3680,7 @@ TXT
   fi
 
   rm -f -- "$WGCF_BIN"
-  state_set_many "INSTALLED=0" "REMOVED_AT=$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "PROFILES="
+  state_set_many "INSTALLED=0" "REMOVED_AT=$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "PROFILES=" "WARP_LINK_HOST=" "WARP_LINK_PORT=" "WARP_LINK_USER=" "WARP_LINK_PASS=" "WARP_LINK_CORE=" "WARP_IN_TAG=" "WARP_IN_PORT="
   ok "WARP removed."
 
   if [[ "$UNINSTALL_MANAGER" != "1" && "$ASSUME_YES" == "1" ]]; then

@@ -1502,6 +1502,8 @@ check "a fresh install still prints the two-server next steps" \
   bash -c "sed -n '/^cmd_install_fresh()/,/^}/p' '$ROOT/warp-manager.sh' | grep -q 'Two servers are required' && sed -n '/^cmd_install_fresh()/,/^}/p' '$ROOT/warp-manager.sh' | grep -q 'warp-link --yes'"
 check "option 1 dispatch is install-or-repair, never a dead stop" \
   bash -c "sed -n '/^cmd_install()/,/^}/p' '$ROOT/warp-manager.sh' | grep -q 'cmd_repair' && ! sed -n '/^cmd_install()/,/^}/p' '$ROOT/warp-manager.sh' | grep -q 'Use --force to reconfigure'"
+check "restore_compose handles missing compose directory gracefully" \
+  bash -c "grep -q 'Target directory for.*does not exist; skipping' '$ROOT/warp-manager.sh'"
 check "docs/TWO-SERVERS.md exists and lists per-server commands" \
   bash -c "test -f '$ROOT/docs/TWO-SERVERS.md' && grep -q 'FOREIGN' '$ROOT/docs/TWO-SERVERS.md' && grep -q 'IRAN' '$ROOT/docs/TWO-SERVERS.md' && grep -q 'repair --yes' '$ROOT/docs/TWO-SERVERS.md'"
 check "warp_detect_role reports foreign / iran correctly" \
