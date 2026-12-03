@@ -16,7 +16,7 @@ umask 022
 # Constants
 # -----------------------------------------------------------------------------
 readonly APP_NAME="PasarGuard WARP Manager"
-readonly SCRIPT_VERSION="1.0.34"
+readonly SCRIPT_VERSION="1.0.35"
 readonly REPO_OWNER="XiliService"
 readonly REPO_NAME="Warp-Pasarguard"
 readonly REPO_BRANCH_DEFAULT="arena/01417195-warp-pasarguard"
@@ -3303,12 +3303,11 @@ cmd_warp_inbound() {
        (((.outboundTag // "") | ascii_downcase | test("block|blackhole"))
         or ((.protocol // "") | ascii_downcase | test("blackhole")));
      .config
-     | ([ (.inbounds // [])[] | .tag // empty | select(test("CF - Warp$")) ] | length > 0) as $has_cf_warp
-     | (if $has_cf_warp then .inbounds = [ (.inbounds // [])[] | select((.tag // "") != $tag) ] else . end)
-     | (if $has_cf_warp then .routing.rules = [ (.routing.rules // [])[] | select((([(.inboundTag // [])[]] | index($tag)) == null)) ] else . end)
+     | ([ (.inbounds // [])[] | .tag // empty | select(test("CF - Warp")) ] | length > 0) as $has_cf_warp
+     | .inbounds = [ (.inbounds // [])[] | select((.tag // "") != $tag) ]
+     | .routing.rules = [ (.routing.rules // [])[] | select((([(.inboundTag // [])[]] | index($tag)) == null)) ]
      | .outbounds = ([ (.outbounds // [])[]
          | select((((.tag // "") | test("^(warp|WARP-LINK)")) | not)) ])
-     | .inbounds  = ([ (.inbounds  // [])[] | select((.tag // "") != $tag) ])
      | .routing = (.routing // {})
      | .routing.rules = ([ (.routing.rules // [])[]
          | select( (((.outboundTag // "") | test("^(warp|WARP-LINK)")) | not)
@@ -3324,8 +3323,8 @@ cmd_warp_inbound() {
         | min // ($o|length)) as $cut
      | .outbounds = ($o[0:$cut] + $new_outbounds + $o[$cut:])
      | (.inbounds // []) as $inbs
-     | ([ $inbs[] | .tag // empty | select(test("CF - Warp$")) ] | if length > 0 then . else [$tag] end) as $warp_inbounds
-     | (if ($warp_inbounds | any(test("CF - Warp$"))) then .inbounds else (.inbounds + [$clone]) end) as $final_inbounds
+     | ([ $inbs[] | .tag // empty | select(test("CF - Warp")) ] | if length > 0 then . else [$tag] end) as $warp_inbounds
+     | (if ($warp_inbounds | any(test("CF - Warp"))) then .inbounds else (.inbounds + [$clone]) end) as $final_inbounds
      | .inbounds = $final_inbounds
      | (.routing.rules) as $r
      | ([ range(0; ($r|length)) as $i | select((($r[$i] | is_block) | not)) | $i ]
