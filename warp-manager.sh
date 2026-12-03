@@ -16,7 +16,7 @@ umask 022
 # Constants
 # -----------------------------------------------------------------------------
 readonly APP_NAME="PasarGuard WARP Manager"
-readonly SCRIPT_VERSION="1.0.30"
+readonly SCRIPT_VERSION="1.0.31"
 readonly REPO_OWNER="XiliService"
 readonly REPO_NAME="Warp-Pasarguard"
 readonly REPO_BRANCH_DEFAULT="arena/01417195-warp-pasarguard"
@@ -2558,6 +2558,22 @@ cmd_install_fresh() {
 
   print_target_guidance
   load_saved_api_key
+
+  # If this server has NO local WARP installation, ask if user wants to connect to a foreign WARP link
+  if ! is_installed && [[ -t 0 || -r /dev/tty ]]; then
+    local role_choice
+    role_choice="$(choose "Is this server the MAIN PANEL (Iran) connecting to a foreign WARP link?"       "Yes - this is the Iran server (connect via WARPLINK1:... key)"       "No - configure WARP directly on this server")" || role_choice=2
+    if [[ "$role_choice" == "1" ]]; then
+      local link_blob
+      link_blob="$(ui_read "Paste the WARPLINK1:... string from the foreign server:")"
+      if [[ -n "$link_blob" ]]; then
+        cmd_warp_inbound "$link_blob"
+        return $?
+      else
+        warn "No link provided. Continuing with direct setup."
+      fi
+    fi
+  fi
 
   if [[ "$ASSUME_YES" == "1" || "$DRY_RUN" == "1" || ! -r /dev/tty ]]; then
     apply_defaults
