@@ -16,7 +16,7 @@ umask 022
 # Constants
 # -----------------------------------------------------------------------------
 readonly APP_NAME="PasarGuard WARP Manager"
-readonly SCRIPT_VERSION="1.0.21"
+readonly SCRIPT_VERSION="1.0.22"
 readonly REPO_OWNER="XiliService"
 readonly REPO_NAME="Warp-Pasarguard"
 readonly REPO_BRANCH_DEFAULT="arena/01417195-warp-pasarguard"
@@ -2245,10 +2245,21 @@ choose_optional() {
   [[ -n "$ans" ]] && LICENSE_KEY="$ans"
   ans="$(ui_read "WARP endpoint [${ENDPOINT}]: ")" || return 1
   [[ -n "$ans" ]] && ENDPOINT="$ans"
-  if [[ -z "$PANEL_API_KEY" ]]; then
+  local current_key; current_key="$(state_get PANEL_API_KEY "")"
+  if [[ -n "$current_key" ]]; then
+    ans="$(ui_read_secret "Panel API key [press Enter to keep saved key, or paste new pg_key_...]: ")" || return 1
+    if [[ -n "$ans" ]]; then
+      PANEL_API_KEY="$ans"
+      state_set PANEL_API_KEY "$ans"
+      APPLY_PANEL="yes"
+    else
+      PANEL_API_KEY="$current_key"
+    fi
+  else
     ans="$(ui_read_secret "Panel API key (Panel -> API Keys, pg_key_...; Enter to skip): ")" || return 1
     if [[ -n "$ans" ]]; then
       PANEL_API_KEY="$ans"
+      state_set PANEL_API_KEY "$ans"
       APPLY_PANEL="yes"
     fi
   fi
@@ -3985,6 +3996,8 @@ cmd_status() {
 # Menu
 # -----------------------------------------------------------------------------
 print_banner() {
+  # Move cursor to top of screen without clearing scrollback buffer
+  printf '[H'
   detect_os; detect_role; detect_ips
   printf '\n%s%s%s\n' "$C_BOLD$C_CYAN" "========================================================================" "$C_RESET"
   printf '%s  %s  v%s%s\n' "$C_BOLD$C_CYAN" "$APP_NAME" "$SCRIPT_VERSION" "$C_RESET"
