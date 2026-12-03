@@ -16,7 +16,7 @@ umask 022
 # Constants
 # -----------------------------------------------------------------------------
 readonly APP_NAME="PasarGuard WARP Manager"
-readonly SCRIPT_VERSION="1.0.27"
+readonly SCRIPT_VERSION="1.0.29"
 readonly REPO_OWNER="XiliService"
 readonly REPO_NAME="Warp-Pasarguard"
 readonly REPO_BRANCH_DEFAULT="arena/01417195-warp-pasarguard"
@@ -3086,21 +3086,40 @@ cmd_warp_link() {
                     or (($o[$i] | (.protocol // "") | ascii_downcase | test("blackhole"))) )
           | $i ] | min // ($o|length)) as $cut
      | .outbounds = ($o[0:$cut] + $obs + $o[$cut:])
-     | .inbounds = (.inbounds + [{
-         tag: $tag, protocol: "socks", port: $port, listen: "0.0.0.0",
-         settings: { auth: "password", accounts: [{ user: $user, pass: $pass }],
-                     udp: true, ip: "0.0.0.0" }
-       }])
-     | (.outbounds) as $o
-     | (([ $o[] | .tag // empty | select(test("^warp(-|$)")) ][0]) // "warp") as $warp_target
+     | [ $obs[] | .tag // empty | select(test("^warp-")) ] as $warp_tags
+     | (if ($warp_tags | length) > 1 then
+         [ range(0; ($warp_tags | length)) as $idx | {
+             tag: "\($tag)-\($warp_tags[$idx] | sub("^warp-"; "") | ascii_upcase)",
+             protocol: "socks",
+             port: ($port + $idx),
+             listen: "0.0.0.0",
+             settings: { auth: "password", accounts: [{ user: $user, pass: $pass }],
+                         udp: true, ip: "0.0.0.0" }
+           } ]
+       else
+         [{
+           tag: $tag, protocol: "socks", port: $port, listen: "0.0.0.0",
+           settings: { auth: "password", accounts: [{ user: $user, pass: $pass }],
+                       udp: true, ip: "0.0.0.0" }
+         }]
+       end) as $new_inbounds
+     | .inbounds = (.inbounds + $new_inbounds)
+     | (if ($warp_tags | length) > 1 then
+         [ range(0; ($warp_tags | length)) as $idx | {
+             type: "field",
+             inboundTag: ["\($tag)-\($warp_tags[$idx] | sub("^warp-"; "") | ascii_upcase)"],
+             outboundTag: $warp_tags[$idx]
+           } ]
+       else
+         ((([ $obs[] | .tag // empty | select(test("^warp(-|$)")) ][0]) // "warp") as $wt
+          | [{ type: "field", inboundTag: [$tag], outboundTag: $wt }])
+       end) as $new_rules
      | (.routing.rules) as $r
      | ([ range(0; ($r|length)) as $i
           | select((($r[$i] | (.outboundTag // "") | ascii_downcase
                      | test("block|blackhole")) | not)) | $i ]
         | min // ($r|length)) as $rcut
-     | .routing.rules = ($r[0:$rcut]
-         + [{ type: "field", inboundTag: [$tag], outboundTag: $warp_target }]
-         + $r[$rcut:])
+     | .routing.rules = ($r[0:$rcut] + $new_rules + $r[$rcut:])
    ' "$snapshot" >"$merged"; then
     rm -f -- "$merged"; die "Could not build the WARP link config."
   fi
@@ -3283,9 +3302,22 @@ cmd_warp_inbound() {
      | (.routing.rules) as $r
      | ([ range(0; ($r|length)) as $i | select((($r[$i] | is_block) | not)) | $i ]
         | min // ($r|length)) as $rcut
-     | .routing.rules = ($r[0:$rcut]
-         + [{ type: "field", inboundTag: $warp_inbounds, outboundTag: $link.tag }]
-         + $r[$rcut:])
+     | ([ $warp_inbounds[] | {
+            type: "field",
+            inboundTag: [ . ],
+            outboundTag: (
+              if (. | ascii_downcase | test("de")) then
+                (([$o[] | .tag // empty | select(test("WARP-LINK-DE"))][0]) // $link.tag)
+              elif (. | ascii_downcase | test("nl")) then
+                (([$o[] | .tag // empty | select(test("WARP-LINK-NL"))][0]) // $link.tag)
+              elif (. | ascii_downcase | test("pl")) then
+                (([$o[] | .tag // empty | select(test("WARP-LINK-PL"))][0]) // $link.tag)
+              else
+                $link.tag
+              end
+            )
+          } ]) as $new_rules
+     | .routing.rules = ($r[0:$rcut] + $new_rules + $r[$rcut:])
    ' "$base" >"$merged"; then
     rm -f -- "$merged"; die "Could not build the dedicated WARP inbound config."
   fi
