@@ -16,7 +16,7 @@ umask 022
 # Constants
 # -----------------------------------------------------------------------------
 readonly APP_NAME="PasarGuard WARP Manager"
-readonly SCRIPT_VERSION="1.0.35"
+readonly SCRIPT_VERSION="1.0.36"
 readonly REPO_OWNER="XiliService"
 readonly REPO_NAME="Warp-Pasarguard"
 readonly REPO_BRANCH_DEFAULT="arena/01417195-warp-pasarguard"
@@ -3113,12 +3113,14 @@ cmd_warp_link() {
              protocol: "socks",
              port: ($port + $idx),
              listen: "0.0.0.0",
+             sniffing: { enabled: true, destOverride: ["http", "tls", "quic"], metadataOnly: false, routeOnly: false },
              settings: { auth: "password", accounts: [{ user: $user, pass: $pass }],
                          udp: true, ip: "0.0.0.0" }
            } ]
        else
          [{
            tag: $tag, protocol: "socks", port: $port, listen: "0.0.0.0",
+           sniffing: { enabled: true, destOverride: ["http", "tls", "quic"], metadataOnly: false, routeOnly: false },
            settings: { auth: "password", accounts: [{ user: $user, pass: $pass }],
                        udp: true, ip: "0.0.0.0" }
          }]
@@ -3128,11 +3130,12 @@ cmd_warp_link() {
          [ range(0; ($warp_tags | length)) as $idx | {
              type: "field",
              inboundTag: ["\($tag)-\($warp_tags[$idx] | sub("^warp-"; "") | ascii_upcase)"],
-             outboundTag: $warp_tags[$idx]
+             outboundTag: $warp_tags[$idx],
+             network: "tcp,udp"
            } ]
        else
          ((([ $obs[] | .tag // empty | select(test("^warp(-|$)")) ][0]) // "warp") as $wt
-          | [{ type: "field", inboundTag: [$tag], outboundTag: $wt }])
+          | [{ type: "field", inboundTag: [$tag], outboundTag: $wt, network: "tcp,udp" }])
        end) as $base_rules
      | $base_rules as $new_rules
      | (.routing.rules) as $r
@@ -3344,13 +3347,13 @@ cmd_warp_inbound() {
               end
             )
           } ]
-        + (if ($warp_inbounds | any(. == $tag) | not) then
+        + (if ($has_cf_warp or ($warp_inbounds | any(. == $tag))) then [] else
             [{
               type: "field",
               inboundTag: [$tag],
               outboundTag: $new_outbounds[0].tag
             }]
-          else [] end)
+          end)
        ) as $new_rules
      | .routing.rules = ($r[0:$rcut] + $new_rules + $r[$rcut:])
    ' "$base" >"$merged"; then
