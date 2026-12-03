@@ -16,7 +16,7 @@ umask 022
 # Constants
 # -----------------------------------------------------------------------------
 readonly APP_NAME="PasarGuard WARP Manager"
-readonly SCRIPT_VERSION="1.0.24"
+readonly SCRIPT_VERSION="1.0.25"
 readonly REPO_OWNER="XiliService"
 readonly REPO_NAME="Warp-Pasarguard"
 readonly REPO_BRANCH_DEFAULT="arena/01417195-warp-pasarguard"
@@ -26,7 +26,7 @@ readonly WGCF_VERSION_DEFAULT="v2.2.22"
 readonly MIN_XRAY_VERSION="1.8.3"
 readonly TAG_PREFIX="warp"
 readonly BALANCER_TAG="warp-pool"
-readonly DEFAULT_DOMAINS="geosite:google,openai.com,ai.com,ipinfo.io,iplocation.net,spotify.com"
+readonly DEFAULT_DOMAINS="geosite:google,geosite:google-gemini,openai.com,ai.com,gemini.google.com,bard.google.com,aistudio.google.com,makersuite.google.com,alkalimakersuite-pa.clients6.google.com,generativelanguage.googleapis.com,proactivebackend-pa.googleapis.com,deepmind.com,deepmind.google,labs.google,labs.google.com,notebooklm.google.com,robinfrontend-pa.googleapis.com,assistant-s3-pa.googleapis.com,geller-pa.googleapis.com,antigravity.google,cloudcode-pa.googleapis.com,daily-cloudcode-pa.sandbox.googleapis.com,autopush-cloudcode-pa.sandbox.googleapis.com,aiplatform.googleapis.com,ipinfo.io,iplocation.net,spotify.com"
 readonly DEFAULT_ENDPOINT="engage.cloudflareclient.com:2408"
 
 readonly APP_DIR="${WARP_APP_DIR:-/opt/pasarguard-warp}"
@@ -865,7 +865,7 @@ build_outbound_json() {
           # WireGuard link plus global routes/ip rules inside the node, which
           # breaks every other config. Userspace netstack is self-contained.
           | if $modern == 1 then
-              . + { noKernelTun: true, remoteDNS: ["1.1.1.1", "1.0.0.1"] }
+              . + { noKernelTun: true, remoteDNS: ["1.1.1.1", "1.0.0.1"], domainStrategy: "UseIPv4" }
             else
               . + { kernelMode: false, DNS: "1.1.1.1" }
             end
