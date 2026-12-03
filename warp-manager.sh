@@ -16,7 +16,7 @@ umask 022
 # Constants
 # -----------------------------------------------------------------------------
 readonly APP_NAME="PasarGuard WARP Manager"
-readonly SCRIPT_VERSION="1.0.32"
+readonly SCRIPT_VERSION="1.0.33"
 readonly REPO_OWNER="XiliService"
 readonly REPO_NAME="Warp-Pasarguard"
 readonly REPO_BRANCH_DEFAULT="arena/01417195-warp-pasarguard"
@@ -3086,8 +3086,10 @@ cmd_warp_link() {
   local obs merged
   obs="$(cat "$OUTPUT_DIR/outbounds.json")"
   merged="$(mktemp)"
+  local -a doms=(); IFS=',' read -r -a doms <<<"${DOMAINS_CSV:-$DEFAULT_DOMAINS}"
+  local doms_json; doms_json="$(printf '%s\n' "${doms[@]}" | jq -R . | jq -s .)"
   if ! jq --argjson obs "$obs" --argjson port "$port" --arg user "$user" \
-       --arg pass "$pass" --arg tag "$WARP_LINK_TAG" '
+       --arg pass "$pass" --arg tag "$WARP_LINK_TAG" --argjson domains "$doms_json" '
      .config
      | .outbounds = ([ (.outbounds // [])[]
          | select((((.tag // "") | test("^warp(-|$)")) | not) and ((.tag // "") != $tag)) ])
@@ -3131,6 +3133,11 @@ cmd_warp_link() {
        else
          ((([ $obs[] | .tag // empty | select(test("^warp(-|$)")) ][0]) // "warp") as $wt
           | [{ type: "field", inboundTag: [$tag], outboundTag: $wt }])
+       end) as $base_rules
+     | (if ($domains | length) > 0 then
+         ($base_rules | [ .[] | . + { domain: $domains } ])
+       else
+         $base_rules
        end) as $new_rules
      | (.routing.rules) as $r
      | ([ range(0; ($r|length)) as $i
@@ -3149,10 +3156,12 @@ cmd_warp_link() {
   fi
   state_set_many "WARP_LINK_HOST=$host" "WARP_LINK_PORT=$port" \
     "WARP_LINK_USER=$user" "WARP_LINK_PASS=$pass" "WARP_LINK_CORE=$core_id"
+  local new_inbs_json
+  new_inbs_json="$(jq '.inbounds | [ .[] | select((.tag // "") | test("^WARP-LINK")) ]' "$merged" 2>/dev/null || echo '[]')"
   local blob
   blob="$(jq -cn --arg h "$host" --argjson p "$port" --arg u "$user" \
-      --arg s "$pass" --arg t "$WARP_LINK_TAG" \
-      '{host:$h,port:$p,user:$u,pass:$s,tag:$t}' | base64 -w0)"
+      --arg s "$pass" --arg t "$WARP_LINK_TAG" --argjson inbs "$new_inbs_json" \
+      '{host:$h,port:$p,user:$u,pass:$s,tag:$t,links: (if ($inbs|length) > 0 then [ $inbs[] | {tag: .tag, port: .port, host: $h, user: .settings.accounts[0].user, pass: .settings.accounts[0].pass} ] else [{tag:$t,port:$p,host:$h,user:$u,pass:$s}] end)}' | base64 -w0)"
   warn "This line contains the link password. Keep it private."
   printf '\nWARPLINK1:%s\n\n' "$blob"
   ok "Dedicated WARP link created on port ${port}. ONLY traffic sent to this link uses WARP."
@@ -3299,21 +3308,22 @@ cmd_warp_inbound() {
         or ((.protocol // "") | ascii_downcase | test("blackhole")));
      .config
      | .outbounds = ([ (.outbounds // [])[]
-         | select(((.tag // "") != "warp") and ((.tag // "") != $link.tag)) ])
+         | select((((.tag // "") | test("^(warp|WARP-LINK)")) | not)) ])
      | .inbounds  = ([ (.inbounds  // [])[] | select((.tag // "") != $tag) ])
      | .routing = (.routing // {})
      | .routing.rules = ([ (.routing.rules // [])[]
-         | select( ((.outboundTag // "") != "warp")
-                   and ((.outboundTag // "") != $link.tag)
+         | select( (((.outboundTag // "") | test("^(warp|WARP-LINK)")) | not)
                    and (([(.inboundTag // [])[]] | index($tag)) == null) ) ])
+     | (($link.links // [{tag: $link.tag, host: $link.host, port: $link.port, user: $link.user, pass: $link.pass}])
+        | [ .[] | {
+            tag: .tag,
+            protocol: "socks",
+            settings: { servers: [{ address: .host, port: .port, users: [{ user: .user, pass: .pass }] }] }
+          } ]) as $new_outbounds
      | (.outbounds) as $o
      | ([ range(0; ($o|length)) as $i | select(($o[$i] | is_block)) | $i ]
         | min // ($o|length)) as $cut
-     | .outbounds = ($o[0:$cut] + [{
-          tag: $link.tag, protocol: "socks",
-          settings: { servers: [{ address: $link.host, port: $link.port,
-                                  users: [{ user: $link.user, pass: $link.pass }] }] }
-        }] + $o[$cut:])
+     | .outbounds = ($o[0:$cut] + $new_outbounds + $o[$cut:])
      | .inbounds = (.inbounds + [$clone])
      | (.inbounds // []) as $inbs
      | ([ $inbs[] | .tag // empty | select(test("CF - Warp$")) ] | if length > 0 then . else [$tag] end) as $warp_inbounds
@@ -3325,16 +3335,24 @@ cmd_warp_inbound() {
             inboundTag: [ . ],
             outboundTag: (
               if (. | ascii_downcase | test("de")) then
-                (([$o[] | .tag // empty | select(test("WARP-LINK-DE"))][0]) // $link.tag)
+                (([$new_outbounds[] | .tag // empty | select(test("WARP-LINK-DE"))][0]) // $new_outbounds[0].tag)
               elif (. | ascii_downcase | test("nl")) then
-                (([$o[] | .tag // empty | select(test("WARP-LINK-NL"))][0]) // $link.tag)
+                (([$new_outbounds[] | .tag // empty | select(test("WARP-LINK-NL"))][0]) // $new_outbounds[0].tag)
               elif (. | ascii_downcase | test("pl")) then
-                (([$o[] | .tag // empty | select(test("WARP-LINK-PL"))][0]) // $link.tag)
+                (([$new_outbounds[] | .tag // empty | select(test("WARP-LINK-PL"))][0]) // $new_outbounds[0].tag)
               else
-                $link.tag
+                $new_outbounds[0].tag
               end
             )
-          } ]) as $new_rules
+          } ]
+        + (if ($warp_inbounds | any(. == $tag) | not) then
+            [{
+              type: "field",
+              inboundTag: [$tag],
+              outboundTag: $new_outbounds[0].tag
+            }]
+          else [] end)
+       ) as $new_rules
      | .routing.rules = ($r[0:$rcut] + $new_rules + $r[$rcut:])
    ' "$base" >"$merged"; then
     rm -f -- "$merged"; die "Could not build the dedicated WARP inbound config."
