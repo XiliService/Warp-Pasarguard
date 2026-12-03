@@ -16,7 +16,7 @@ umask 022
 # Constants
 # -----------------------------------------------------------------------------
 readonly APP_NAME="PasarGuard WARP Manager"
-readonly SCRIPT_VERSION="1.0.23"
+readonly SCRIPT_VERSION="1.0.24"
 readonly REPO_OWNER="XiliService"
 readonly REPO_NAME="Warp-Pasarguard"
 readonly REPO_BRANCH_DEFAULT="arena/01417195-warp-pasarguard"
@@ -3631,7 +3631,14 @@ cmd_remove() {
   header "$APP_NAME v$SCRIPT_VERSION - Remove / Uninstall"
   if ! is_installed; then
     warn "No active installation recorded in ${STATE_FILE}."
-    [[ "$FORCE" == "1" ]] || return 0
+    if ! confirm "Clean up all leftover WARP profiles, snippets and cached state anyway?"; then
+      return 0
+    fi
+    rm -rf -- "$PROFILE_DIR" "$OUTPUT_DIR" "$WGCF_BIN"
+    mkdir -p "$PROFILE_DIR" "$OUTPUT_DIR"
+    state_set_many "INSTALLED=0" "PROFILES=" "WARP_LINK_HOST=" "WARP_LINK_PORT=" "WARP_LINK_USER=" "WARP_LINK_PASS=" "WARP_LINK_CORE=" "WARP_IN_TAG=" "WARP_IN_PORT="
+    ok "All leftover profiles, snippets and state cleaned."
+    return 0
   fi
 
   local names
@@ -3997,8 +4004,6 @@ cmd_status() {
 # Menu
 # -----------------------------------------------------------------------------
 print_banner() {
-  # Move cursor to top of screen without clearing scrollback buffer
-  printf '[H'
   detect_os; detect_role; detect_ips
   printf '\n%s%s%s\n' "$C_BOLD$C_CYAN" "========================================================================" "$C_RESET"
   printf '%s  %s  v%s%s\n' "$C_BOLD$C_CYAN" "$APP_NAME" "$SCRIPT_VERSION" "$C_RESET"
