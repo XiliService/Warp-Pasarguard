@@ -16,7 +16,7 @@ umask 022
 # Constants
 # -----------------------------------------------------------------------------
 readonly APP_NAME="PasarGuard WARP Manager"
-readonly SCRIPT_VERSION="1.0.26"
+readonly SCRIPT_VERSION="1.0.27"
 readonly REPO_OWNER="XiliService"
 readonly REPO_NAME="Warp-Pasarguard"
 readonly REPO_BRANCH_DEFAULT="arena/01417195-warp-pasarguard"
@@ -2643,6 +2643,12 @@ cmd_install_fresh() {
     "PROFILES=${names[*]}" "INSTALLED_AT=$(date -u '+%Y-%m-%dT%H:%M:%SZ')" \
     "SCRIPT_VERSION=$SCRIPT_VERSION" "STATE_VERSION=1" "PANEL_URL=$PANEL_URL" \
     "PANEL_API_KEY=$PANEL_API_KEY"
+
+  if [[ "$TARGET" == "exit" ]]; then
+    info "Skipping direct panel apply on this exit node (dedicated WARP link will configure it safely)."
+    cmd_warp_link
+    return $?
+  fi
 
   if [[ "$APPLY_PANEL" != "no" && ( -n "$PANEL_URL" || -n "$PANEL_API_KEY" ) ]]; then
     apply_to_panel apply
