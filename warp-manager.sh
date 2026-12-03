@@ -16,7 +16,7 @@ umask 022
 # Constants
 # -----------------------------------------------------------------------------
 readonly APP_NAME="PasarGuard WARP Manager"
-readonly SCRIPT_VERSION="1.0.25"
+readonly SCRIPT_VERSION="1.0.26"
 readonly REPO_OWNER="XiliService"
 readonly REPO_NAME="Warp-Pasarguard"
 readonly REPO_BRANCH_DEFAULT="arena/01417195-warp-pasarguard"
@@ -1318,7 +1318,18 @@ local_panel_urls() {
     fi
     # Host loopback (works only if a port was published) and the container's
     # own bridge IP (always reachable from the host on a Docker network).
-    printf 'http://127.0.0.1:%s\n' "$uvicorn_port"
+    local cert key
+    cert="$(grep '^UVICORN_SSL_CERTFILE=' <<<"$env" | head -n1 | cut -d= -f2- || true)"
+    key="$(grep '^UVICORN_SSL_KEYFILE=' <<<"$env" | head -n1 | cut -d= -f2- || true)"
+    if [[ -n "$cert" && -n "$key" ]]; then
+      printf 'https://127.0.0.1:%s
+' "$uvicorn_port"
+      printf 'https://127.0.0.1:443
+'
+    else
+      printf 'http://127.0.0.1:%s
+' "$uvicorn_port"
+    fi
     ips="$(docker inspect "$name" --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' 2>/dev/null || true)"
     for ip in $ips; do
       [[ "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
@@ -1521,9 +1532,15 @@ panel_exec_probe() {
 
     targets=()
     if [[ -n "$uds" ]]; then targets+=("uds|${uds}|${port}"); fi
-    if [[ -n "$cert" && -n "$key" ]]; then targets+=("https|${port}|${port}"); fi
-    targets+=("http|${port}|${port}")
-    for p in 8000 8080 3000 9000 80 443; do targets+=("http|${p}|${p}"); done
+    if [[ -n "$cert" && -n "$key" ]]; then
+      targets+=("https|${port}|${port}")
+      targets+=("https|${port}|443")
+    else
+      targets+=("http|${port}|${port}")
+    fi
+    for p in 443 8000 8443 8080 3000 9000 80; do
+      [[ -n "$cert" && -n "$key" ]] && targets+=("https|${p}|${p}") || targets+=("http|${p}|${p}")
+    done
 
     for target in "${targets[@]}"; do
       IFS='|' read -r scheme tport port <<<"$target"
