@@ -16,7 +16,7 @@ umask 022
 # Constants
 # -----------------------------------------------------------------------------
 readonly APP_NAME="PasarGuard WARP Manager"
-readonly SCRIPT_VERSION="1.0.22"
+readonly SCRIPT_VERSION="1.0.23"
 readonly REPO_OWNER="XiliService"
 readonly REPO_NAME="Warp-Pasarguard"
 readonly REPO_BRANCH_DEFAULT="arena/01417195-warp-pasarguard"
@@ -1538,7 +1538,8 @@ panel_exec_probe() {
         PANEL_EXEC_UDS=""
       fi
       k=0; [[ "$scheme" == "https" ]] && k=1
-      base="http://127.0.0.1:${port}"
+      base="${scheme}://127.0.0.1:${port}"
+      [[ "$scheme" == "uds" ]] && base="http://127.0.0.1:${port}"
       if [[ "$mode" == "token" ]]; then
         panel_try_login "$base" "$k" || continue
       else
