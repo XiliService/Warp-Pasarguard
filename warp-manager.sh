@@ -16,7 +16,7 @@ umask 022
 # Constants
 # -----------------------------------------------------------------------------
 readonly APP_NAME="PasarGuard WARP Manager"
-readonly SCRIPT_VERSION="1.0.36"
+readonly SCRIPT_VERSION="1.0.37"
 readonly REPO_OWNER="XiliService"
 readonly REPO_NAME="Warp-Pasarguard"
 readonly REPO_BRANCH_DEFAULT="arena/01417195-warp-pasarguard"
@@ -3084,7 +3084,8 @@ cmd_warp_link() {
   [[ -n "$host" ]] || die "Could not determine this server's IP (set WARP_LINK_HOST)."
 
   local obs merged
-  obs="$(cat "$OUTPUT_DIR/outbounds.json")"
+  local obs
+  obs="$(jq '[ .[] | .settings.domainStrategy = "UseIPv4" | .settings.noKernelTun = true ]' "$OUTPUT_DIR/outbounds.json")"
   merged="$(mktemp)"
   local -a doms=(); IFS=',' read -r -a doms <<<"${DOMAINS_CSV:-$DEFAULT_DOMAINS}"
   local doms_json; doms_json="$(printf '%s\n' "${doms[@]}" | jq -R . | jq -s .)"
@@ -3115,14 +3116,14 @@ cmd_warp_link() {
              listen: "0.0.0.0",
              sniffing: { enabled: true, destOverride: ["http", "tls", "quic"], metadataOnly: false, routeOnly: false },
              settings: { auth: "password", accounts: [{ user: $user, pass: $pass }],
-                         udp: true, ip: "0.0.0.0" }
+                         udp: true }
            } ]
        else
          [{
            tag: $tag, protocol: "socks", port: $port, listen: "0.0.0.0",
            sniffing: { enabled: true, destOverride: ["http", "tls", "quic"], metadataOnly: false, routeOnly: false },
            settings: { auth: "password", accounts: [{ user: $user, pass: $pass }],
-                       udp: true, ip: "0.0.0.0" }
+                       udp: true }
          }]
        end) as $new_inbounds
      | .inbounds = (.inbounds + $new_inbounds)
